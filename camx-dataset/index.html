@@ -222,9 +222,6 @@ button.ck[aria-checked="mixed"]::after{content:"";width:6px;height:2px;backgroun
 /* the caption of the frame on screen, under the clips like a subtitle */
 .cmp .cap{margin-top:12px}
 .cmp .cap p{margin:0;font:400 14px/1.5 var(--sans);color:var(--ink);text-wrap:pretty;overflow-wrap:anywhere}
-/* the Caption row of the record: the dataset's first instruction, then the count of its other instructions */
-.drawer dd.capr p{margin:0;color:var(--ink)}
-.drawer dd.capr .more{display:block;margin-top:4px}
 /* the Task mix row of the record (a dataset holding several tasks, or one task annotated per sub-task; r.tm): one line
    on how the episodes divide, then the most frequent
    captions. A card of such a dataset carries the same account as a tag on its poster (.tk). */
@@ -614,16 +611,6 @@ function openCmp(r,choice){closeCmp();const clips=clipsOf(r),wanted=choice||clip
 /* a caption may hold several wordings, '||'-joined (the augmented captions); the page shows the first
    (2026-12-08, user: the "augmented ‹ 1 / n ›" stepper went) */
 const firstWording=t=>String(Array.isArray(t)?t[0]:t??'').split('||')[0].trim();
-/* data/captions.json (tools/build_site_data.py): the language annotations of every dataset, {n: instructions in the
-   dataset, tasks: [the first few, wordings '||'-joined], name?: the task group heading its sub-task labels (AgiBot)};
-   fetched when the first record opens. The Caption row shows the first instruction (or the group),
-   then the count of the others. */
-let CAPS=null,capsLoad=null;
-const loadCaps=()=>capsLoad||(capsLoad=fetch('../data/captions.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(j=>CAPS=j));
-function capRow(dd,c){if(!c||!(c.name||c.tasks.length)){dd.innerHTML='<span class="dim">not available</span>';return}
-  const n=c.n-(c.name?0:1);
-  const more=n>0?`<span class="dim more">and ${n.toLocaleString()} ${c.name?'sub-task':'other'} instruction${n===1?'':'s'}</span>`:'';
-  dd.innerHTML=`<p>${esc(firstWording(c.name||c.tasks[0]))}</p>${more}`}
 
 /* the Task mix row (r.tm): how the episodes divide into tasks, then the most frequent captions with how many episodes
    (mixed) or sub-task captions (steps) carry each (2026-12-08: the skill-class bar and its legend went) */
@@ -635,15 +622,14 @@ function mixRow(m){const st=m.kind==='steps';
 
 /* the record of a dataset, kept short (2026-12-08, user: no repeated information): the title and its morphology › platform ·
    source line; the sample command and the episode-0 download side by side; then only rows that say something the card, the
-   clip viewer or another row does not. The Caption row is left out when the example clip already shows the dataset's one
-   instruction or that instruction is the title, and for a dataset of several tasks (r.tm), whose Tasks row lists the most frequent ones. */
+   clip viewer or another row does not. No Caption row: the title is the task and the clip viewer shows the caption under the
+   video; a dataset of several tasks (r.tm) lists its most frequent ones in the Tasks row. */
 function drawer(id){const r=L.find(x=>x.id===id);if(!r)return;const si=SRC[srcName(r)]||{};S.open=id;S.openPend=null;
   const hw=r.robot_type&&r.robot_type.toLowerCase()!==String(r.embodiment).toLowerCase()?r.robot_type:null;
-  const clip=clipsOf(r)[0],clipCap=!!(clip&&(clip.captions||clip.task));
   const part=r.partial?' <span class="dim">('+(r.partial.source_totals?'in the source release; episode 0 converted':r.partial.episodes_kept===0?'full metadata; videos still transcoding':'sample only; full conversion pending')+')</span>':'';
   const res=new Set(r.cams.map(c=>c.w+'×'+c.h));
   const cams=r.cams.map(c=>`${esc(c.name)} <span class="dim">${esc(c.role)}${c.fisheye?', fisheye':''}${res.size>1?', '+c.w+'×'+c.h:''}</span>`).join('<br>')+(res.size===1?`<br><span class="dim">${[...res][0]}${r.cams.length>1?' each':''}</span>`:'');
-  const kv=[r.tm?null:['Caption','<span class="dim">loading…</span>','capr'],r.tm?['Tasks',mixRow(r.tm),'mixr']:null,hw?['Hardware',esc(hw)]:null,
+  const kv=[r.tm?['Tasks',mixRow(r.tm),'mixr']:null,hw?['Hardware',esc(hw)]:null,
     ['Data',`${esc(fmt(r.episodes))} episodes · ${esc(fmtH(r.hours))} h · ${esc(Math.round(r.fps))} fps${part}`],
     ['Cameras',cams],
     r.world_frame&&r.world_frame.shared===false?['World frame','<b>Not shared between the hands.</b> <span class="dim">'+esc(r.world_frame.note)+'</span>']:null,
@@ -654,9 +640,6 @@ function drawer(id){const r=L.find(x=>x.id===id);if(!r)return;const si=SRC[srcNa
     <div class="meta"><span class="cat">${esc(ML[r.morph]||r.morph)}</span><span>›</span><span>${esc(r.embodiment)}</span><span>·</span><span>${esc(r.source)}</span></div>
     <div class="acts">${r.sample?`<button type="button" id="copyOne">Copy sample command</button><span class="dl0"><a href="${esc(r.sample.url)}">Download episode 0</a> <span class="dim">${esc(fmtDur(r.sample.seconds))}</span></span>`:'<span class="dim">No sample published yet.</span>'}</div>
     <dl>${kv.map(([k,v,c])=>`<dt>${k}</dt><dd${c?` class="${c}"`:''}>${v}</dd>`).join('')}</dl>`;
-  const cd=$('drawerBody').querySelector('dd.capr');
-  if(cd){const fill=()=>{if(!cd.isConnected)return;const c=CAPS[r.id],norm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
-    if((!c||c.n<=1)&&(clipCap||c&&norm(firstWording(c.name||c.tasks[0]))===norm(title(r)))){cd.previousElementSibling.remove();cd.remove()}else capRow(cd,c)};if(CAPS)fill();else loadCaps().then(fill)}
   const cp=$('copyOne');if(cp)cp.onclick=()=>gate([r],title(r),()=>navigator.clipboard.writeText(oneCmd(r)).then(()=>{cp.textContent='Copied';setTimeout(()=>cp.textContent='Copy sample command',1200)}),'copy');
   const bb=$('bibOne');if(bb)bb.onclick=()=>navigator.clipboard.writeText(bibOf([{name:srcName(r),n:1,info:si}],title(r))).then(()=>{bb.textContent='Copied';setTimeout(()=>bb.textContent='Copy BibTeX',1200)});
   $('drawer').classList.add('open');$('scrim').classList.add('show');openCmp(r)}
